@@ -34,3 +34,7 @@ htmlcov/
 # Local agent / session state
 .claude/
 pytest-cache-files-*/
+
+# Windows service deployment (deploy/windows-aws)
+.uv-python/
+logs/
