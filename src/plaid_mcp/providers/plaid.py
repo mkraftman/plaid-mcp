@@ -160,11 +160,13 @@ class PlaidProvider:
                 start_date=start_date,
                 end_date=end_date,
                 account_id=account_id,
+                include_raw=True,
             )
         else:
             rows = self.storage.query_transactions(
                 start_date=start_date,
                 end_date=end_date,
+                include_raw=True,
             )
             rows = [r for r in rows if r.get("account_id") in own_account_ids]
         return [_to_transaction(r) for r in rows]
@@ -211,7 +213,7 @@ def _to_balance(acct: dict[str, Any]) -> Balance:
 
 def _to_transaction(row: dict[str, Any]) -> Transaction:
     raw_blob = row.get("raw")
-    parsed_raw: dict[str, Any] = {}
+    parsed_raw: dict[str, Any] = raw_blob if isinstance(raw_blob, dict) else {}
     if isinstance(raw_blob, str) and raw_blob:
         try:
             loaded = json.loads(raw_blob)

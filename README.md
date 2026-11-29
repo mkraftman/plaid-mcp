@@ -273,7 +273,7 @@ MCP_AUTH_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))') \
   uv run python -m plaid_mcp serve --host 0.0.0.0 --port 8080
 ```
 
-Expose it with TLS (Caddy, Cloudflare Tunnel, ngrok). In Claude.ai or ChatGPT add it as a **Custom Connector** / **MCP Connector** and paste the bearer token. **Never expose this server without TLS and `MCP_AUTH_TOKEN` set.**
+Expose it with TLS (Caddy, Cloudflare Tunnel, ngrok). In Claude.ai or ChatGPT add it as a **Custom Connector** / **MCP Connector** and paste the bearer token. **Never expose this server without TLS and `MCP_AUTH_TOKEN` set.** `serve` now enforces this: it refuses to start without a token of at least 32 characters (unless `--allow-no-auth` is passed with a loopback host), By default (`--auth path`) the endpoint is `/mcp/<MCP_AUTH_TOKEN>` and every other path returns 404, so register it in Claude as a custom connector with **No authentication** and the full URL. `--auth header` requires `Authorization: Bearer <token>` instead (401 otherwise). `GET /health` is open in path mode for load-balancer checks.
 
 ### Other clients
 

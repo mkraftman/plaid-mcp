@@ -174,12 +174,15 @@ def build_server() -> FastMCP:
         min_amount: float | None = None,
         max_amount: float | None = None,
         limit: int = 500,
+        include_raw: bool = False,
     ) -> list[dict[str, Any]]:
         """Query transactions between two dates. Dates are YYYY-MM-DD.
 
         Plaid: reads from the local cache — run sync_transactions first.
         Teller: fetches live from Teller's API for the date range.
-        Positive amounts = spend."""
+        Positive amounts = spend. Plaid rows include original_description,
+        merchant_entity_id, counterparties, location and more; set
+        include_raw=True to also get the full Plaid transaction object."""
         return _get_transactions(
             config,
             storage,
@@ -191,6 +194,7 @@ def build_server() -> FastMCP:
             min_amount=min_amount,
             max_amount=max_amount,
             limit=limit,
+            include_raw=include_raw,
         )
 
     @mcp.tool
@@ -536,6 +540,7 @@ def _get_transactions(
     min_amount: float | None,
     max_amount: float | None,
     limit: int,
+    include_raw: bool = False,
 ) -> list[dict[str, Any]]:
     """Return transactions in the legacy dict shape.
 
@@ -561,6 +566,7 @@ def _get_transactions(
             min_amount=min_amount,
             max_amount=max_amount,
             limit=limit,
+            include_raw=include_raw,
         )
 
     # Teller (or any other non-Plaid provider): fetch live, filter in Python.

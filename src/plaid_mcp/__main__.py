@@ -37,27 +37,73 @@ def main(ctx: click.Context) -> None:
 @click.option("--host", default="127.0.0.1", help="Bind address")
 @click.option("--port", default=8080, type=int, help="Port")
 @click.option("--transport", default="http", help="http | sse | streamable-http")
-def serve(host: str, port: int, transport: str) -> None:
+@click.option(
+    "--allow-no-auth",
+    is_flag=True,
+    help="Start without MCP_AUTH_TOKEN. Only permitted on a loopback host.",
+)
+@click.option(
+    "--auth",
+    "auth_mode",
+    type=click.Choice(["path", "header"]),
+    default="path",
+    show_default=True,
+    help="path: secret in the URL (/mcp/<token>), for Claude 'No authentication' "
+    "connectors. header: Authorization: Bearer <token>.",
+)
+def serve(host: str, port: int, transport: str, allow_no_auth: bool, auth_mode: str) -> None:
     """Run the MCP server over HTTP for remote clients (Claude web, ChatGPT).
 
-    When ``PAYWALL=x402`` is set, wraps the Starlette app with an x402
-    payment gate so every ``tools/call`` JSON-RPC request is metered.
+    Requires MCP_AUTH_TOKEN (>= 32 chars). Default ``--auth path``: the
+    endpoint is ``/mcp/<token>`` and anything else is 404 (register in Claude
+    as "No authentication"). ``--auth header``: every request must send
+    ``Authorization: Bearer <token>`` (401 otherwise). ``GET /health`` is open
+    in path mode. A payment gate, if enabled, sits inside the auth check.
     """
+    import os
+
     import uvicorn
 
+    from .auth import MIN_TOKEN_LENGTH, BearerAuthMiddleware, PathSecretMiddleware
+
     config = Config.from_env()
+    token = (config.auth_token or os.getenv("MCP_PATH_SECRET") or "").strip()
+    loopback = host in {"127.0.0.1", "localhost", "::1"}
+
+    if not token:
+        if not (allow_no_auth and loopback):
+            raise click.UsageError(
+                "MCP_AUTH_TOKEN is not set. Refusing to serve financial data over "
+                "HTTP without authentication. Set MCP_AUTH_TOKEN (>= "
+                f"{MIN_TOKEN_LENGTH} chars), or pass --allow-no-auth with a "
+                "loopback --host for local testing only."
+            )
+        click.echo("WARNING: serving WITHOUT authentication (loopback only).", err=True)
+    elif len(token) < MIN_TOKEN_LENGTH:
+        raise click.UsageError(
+            f"MCP_AUTH_TOKEN must be at least {MIN_TOKEN_LENGTH} characters."
+        )
+
     server = build_server()
     gate = build_gate(config)
 
-    # Extract FastMCP's Starlette app and wrap it with the gate. When
-    # PAYWALL=none the gate is a pass-through so this has zero overhead.
+    # Extract FastMCP's Starlette app, wrap it with the gate, then put the
+    # auth check outermost so unauthenticated requests never reach tools.
     app = server.http_app(transport=transport)
     wrapped = gate.asgi_middleware(app)
+    if token and auth_mode == "header":
+        wrapped = BearerAuthMiddleware(wrapped, token)
+        click.echo("plaid-mcp auth: bearer header")
+    elif token:
+        wrapped = PathSecretMiddleware(wrapped, token)
+        click.echo("plaid-mcp auth: URL path secret — endpoint is /mcp/<MCP_AUTH_TOKEN>")
 
     if gate.name != "noop":
         click.echo(f"plaid-mcp payment gate: {gate.name}")
     click.echo(f"plaid-mcp listening on {host}:{port} ({transport})")
-    uvicorn.run(wrapped, host=host, port=port, log_level="info")
+    # Keep-alive slightly above a 300s load-balancer idle timeout so the LB
+    # always closes first (avoids sporadic 502s).
+    uvicorn.run(wrapped, host=host, port=port, log_level="info", timeout_keep_alive=305)
 
 
 @main.command("link")

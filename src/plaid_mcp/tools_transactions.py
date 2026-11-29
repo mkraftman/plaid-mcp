@@ -7,6 +7,7 @@ from typing import Any
 
 from plaid.model.accounts_balance_get_request import AccountsBalanceGetRequest
 from plaid.model.transactions_sync_request import TransactionsSyncRequest
+from plaid.model.transactions_sync_request_options import TransactionsSyncRequestOptions
 
 from .client import get_client
 from .storage import Storage
@@ -93,7 +94,10 @@ def get_balances(storage: Storage, account_id: str | None = None) -> list[dict[s
 
 
 def _sync_one_page(client: Any, access_token: str, cursor: str | None) -> dict[str, Any]:
-    req = TransactionsSyncRequest(access_token=access_token)
+    req = TransactionsSyncRequest(
+        access_token=access_token,
+        options=TransactionsSyncRequestOptions(include_original_description=True),
+    )
     if cursor:
         req.cursor = cursor
     return client.transactions_sync(req)

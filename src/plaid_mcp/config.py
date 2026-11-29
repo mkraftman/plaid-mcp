@@ -46,6 +46,9 @@ class Config:
     db_path: Path = field(default_factory=lambda: _expand("~/.plaid-mcp/plaid.db"))
     auth_token: str | None = None
     webhook_url: str | None = None
+    # Days of transaction history to request when an Item is first linked.
+    # Plaid defaults to 90 and the value cannot be changed after linking.
+    days_requested: int = 730
 
     # Provider selection + Teller config. Plaid remains the default so the
     # existing tools keep working; set PROVIDER=teller to switch.
@@ -233,6 +236,7 @@ class Config:
             db_path=_expand(os.getenv("PLAID_MCP_DB", "~/.plaid-mcp/plaid.db")),
             auth_token=os.getenv("MCP_AUTH_TOKEN") or None,
             webhook_url=os.getenv("PLAID_WEBHOOK_URL") or None,
+            days_requested=max(1, min(730, int(os.getenv("PLAID_DAYS_REQUESTED", "730") or 730))),
             provider=provider,
             teller_application_id=os.getenv("TELLER_APPLICATION_ID") or None,
             teller_env=os.getenv("TELLER_ENV", "sandbox").strip().lower(),

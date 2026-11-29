@@ -275,6 +275,7 @@ class Storage:
         max_amount: float | None = None,
         text: str | None = None,
         limit: int = 500,
+        include_raw: bool = False,
     ) -> list[dict[str, Any]]:
         clauses: list[str] = []
         params: list[Any] = []
@@ -312,7 +313,10 @@ class Storage:
             "ORDER BY date DESC, transaction_id LIMIT ?"
         )
         params.append(limit)
-        return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+        return [
+            enrich_transaction_row(dict(r), include_raw=include_raw)
+            for r in self._conn.execute(sql, params).fetchall()
+        ]
 
     def aggregate_transactions(
         self,
@@ -488,3 +492,51 @@ class Storage:
 
     def close(self) -> None:
         self._conn.close()
+
+
+def enrich_transaction_row(row: dict[str, Any], include_raw: bool = False) -> dict[str, Any]:
+    """Add the useful Plaid fields that the flat columns drop.
+
+    The full /transactions/sync object is stored in ``raw``; previously it was
+    returned as one large JSON string. Now the key fields are lifted out and
+    the raw blob is only returned (parsed) when ``include_raw`` is True.
+    """
+    raw_blob = row.pop("raw", None)
+    tx: dict[str, Any] = {}
+    if isinstance(raw_blob, str) and raw_blob:
+        try:
+            loaded = json.loads(raw_blob)
+            if isinstance(loaded, dict):
+                tx = loaded
+        except json.JSONDecodeError:
+            tx = {}
+    pfc = tx.get("personal_finance_category") or {}
+    loc = tx.get("location") or {}
+    row.update(
+        {
+            "original_description": tx.get("original_description"),
+            "datetime": tx.get("datetime"),
+            "authorized_datetime": tx.get("authorized_datetime"),
+            "pending_transaction_id": tx.get("pending_transaction_id"),
+            "merchant_entity_id": tx.get("merchant_entity_id"),
+            "merchant_category_code": tx.get("merchant_category_code"),
+            "category_confidence": pfc.get("confidence_level"),
+            "account_owner": tx.get("account_owner"),
+            "website": tx.get("website"),
+            "logo_url": tx.get("logo_url"),
+            "transaction_code": tx.get("transaction_code"),
+            "location": {k: v for k, v in loc.items() if v is not None} or None,
+            "counterparties": [
+                {
+                    k: c.get(k)
+                    for k in ("name", "type", "entity_id", "website", "confidence_level")
+                }
+                for c in (tx.get("counterparties") or [])
+                if isinstance(c, dict)
+            ]
+            or None,
+        }
+    )
+    if include_raw:
+        row["raw"] = tx
+    return row

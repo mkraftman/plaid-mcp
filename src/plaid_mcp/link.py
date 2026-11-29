@@ -20,6 +20,7 @@ from plaid.model.link_token_create_hosted_link import LinkTokenCreateHostedLink
 from plaid.model.link_token_create_request import LinkTokenCreateRequest
 from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
 from plaid.model.link_token_get_request import LinkTokenGetRequest
+from plaid.model.link_token_transactions import LinkTokenTransactions
 
 from .client import get_client
 from .config import Config
@@ -47,6 +48,11 @@ def create_hosted_link(
         user=LinkTokenCreateRequestUser(client_user_id=user_id),
         hosted_link=LinkTokenCreateHostedLink(),
     )
+    if "transactions" in [str(x) for x in kwargs["products"]] + [
+        str(x) for x in (cfg.as_optional_products() or [])
+    ]:
+        # Without this Plaid only fetches 90 days, permanently for the Item.
+        kwargs["transactions"] = LinkTokenTransactions(days_requested=cfg.days_requested)
     optional = cfg.as_optional_products()
     if optional:
         kwargs["required_if_supported_products"] = optional
