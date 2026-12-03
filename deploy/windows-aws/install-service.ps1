@@ -107,7 +107,7 @@ function Invoke-Native {
         $ErrorActionPreference = $old
     }
 }
-function Nssm { param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest) Invoke-Native $script:NssmExe $Rest }
+function Invoke-Nssm { param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest) Invoke-Native $script:NssmExe $Rest }
 
 # ---------------------------------------------------------------------------
 # 1. Locate the repo and check inputs
@@ -129,7 +129,8 @@ Write-Ok "Path secret: $($AuthToken.Length) characters"
 
 if ($ServiceUser -and -not $ServicePassword) { Fail "-ServicePassword is required with -ServiceUser." }
 
-$script:NssmExe = (Get-Command nssm -ErrorAction SilentlyContinue).Source
+# -CommandType Application: only real programs, never a function or alias.
+$script:NssmExe = (Get-Command nssm.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $script:NssmExe) { Fail "NSSM not found. Install it with: winget install NSSM.NSSM  (then open a NEW elevated PowerShell)." }
 Write-Ok "NSSM: $script:NssmExe"
 
@@ -146,12 +147,12 @@ if ($Build) {
     Write-Step "Building the Python environment"
 
     if ($existing -and $existing.Status -ne 'Stopped') {
-        $null = Nssm stop $ServiceName
+        $null = Invoke-Nssm stop $ServiceName
         Start-Sleep -Seconds 2
         Write-Ok "Stopped $ServiceName so its files can be replaced"
     }
 
-    $Uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
+    $Uv = (Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if (-not $Uv) { Fail "uv not found. Install it with: winget install astral-sh.uv  (then open a NEW elevated PowerShell)." }
     Write-Ok "uv: $Uv"
 
@@ -195,27 +196,27 @@ Write-Ok "Logs folder $Logs"
 Write-Step "Installing service $ServiceName"
 
 if ($existing) {
-    $null = Nssm stop $ServiceName
-    $null = Nssm remove $ServiceName confirm
+    $null = Invoke-Nssm stop $ServiceName
+    $null = Invoke-Nssm remove $ServiceName confirm
     Start-Sleep -Seconds 2
     Write-Ok "Removed the previous $ServiceName"
 }
 
-if ((Nssm install $ServiceName $Python) -ne 0) { Fail "nssm install failed." }
+if ((Invoke-Nssm install $ServiceName $Python) -ne 0) { Fail "nssm install failed." }
 
 $appParams = "-m plaid_mcp serve --host 0.0.0.0 --port $Port --auth path"
-$null = Nssm set $ServiceName AppParameters $appParams
-$null = Nssm set $ServiceName AppDirectory $Root
-$null = Nssm set $ServiceName DisplayName 'Plaid MCP Server'
-$null = Nssm set $ServiceName Description 'Read-only Plaid MCP server for Claude (plaid-mcp).'
-$null = Nssm set $ServiceName Start SERVICE_AUTO_START
-$null = Nssm set $ServiceName AppStdout (Join-Path $Logs 'plaid-mcp-out.log')
-$null = Nssm set $ServiceName AppStderr (Join-Path $Logs 'plaid-mcp-err.log')
-$null = Nssm set $ServiceName AppRotateFiles 1
-$null = Nssm set $ServiceName AppRotateOnline 1
-$null = Nssm set $ServiceName AppRotateBytes 10485760
-$null = Nssm set $ServiceName AppExit Default Restart
-$null = Nssm set $ServiceName AppRestartDelay 5000
+$null = Invoke-Nssm set $ServiceName AppParameters $appParams
+$null = Invoke-Nssm set $ServiceName AppDirectory $Root
+$null = Invoke-Nssm set $ServiceName DisplayName 'Plaid MCP Server'
+$null = Invoke-Nssm set $ServiceName Description 'Read-only Plaid MCP server for Claude (plaid-mcp).'
+$null = Invoke-Nssm set $ServiceName Start SERVICE_AUTO_START
+$null = Invoke-Nssm set $ServiceName AppStdout (Join-Path $Logs 'plaid-mcp-out.log')
+$null = Invoke-Nssm set $ServiceName AppStderr (Join-Path $Logs 'plaid-mcp-err.log')
+$null = Invoke-Nssm set $ServiceName AppRotateFiles 1
+$null = Invoke-Nssm set $ServiceName AppRotateOnline 1
+$null = Invoke-Nssm set $ServiceName AppRotateBytes 10485760
+$null = Invoke-Nssm set $ServiceName AppExit Default Restart
+$null = Invoke-Nssm set $ServiceName AppRestartDelay 5000
 
 $envVars = @(
     "PROVIDER=plaid",
@@ -237,7 +238,7 @@ if ((Invoke-Native $script:NssmExe (@('set', $ServiceName, 'AppEnvironmentExtra'
 }
 
 if ($ServiceUser) {
-    if ((Nssm set $ServiceName ObjectName $ServiceUser $ServicePassword) -ne 0) {
+    if ((Invoke-Nssm set $ServiceName ObjectName $ServiceUser $ServicePassword) -ne 0) {
         Fail "nssm couldn't set the service account $ServiceUser."
     }
     Write-Ok "Runs as $ServiceUser"
@@ -264,7 +265,7 @@ if ($VpcCidr) {
 # ---------------------------------------------------------------------------
 Write-Step "Starting and verifying"
 
-$null = Nssm start $ServiceName
+$null = Invoke-Nssm start $ServiceName
 
 $base = "http://localhost:$Port"
 $healthy = $false
